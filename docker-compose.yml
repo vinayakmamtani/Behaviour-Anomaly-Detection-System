@@ -1,0 +1,63 @@
+services:
+  mongo:
+    image: mongo:8
+    container_name: surveillance-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    build: ./backend
+    container_name: surveillance-backend
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/surveillance
+      CORS_ORIGIN: http://localhost:5173
+      CV_SERVICE_URL: http://cv_service:8000
+      UPLOAD_DIR: /app/datasets/uploads
+      MAX_UPLOAD_MB: 250
+    depends_on:
+      - mongo
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./datasets:/app/datasets
+
+  cv_service:
+    build: ./cv_service
+    container_name: surveillance-cv-service
+    restart: unless-stopped
+    environment:
+      VIDEO_SOURCE: /app/datasets/demo.mp4
+      BACKEND_URL: http://backend:5000
+      FRAME_WIDTH: 1280
+      FRAME_HEIGHT: 720
+    depends_on:
+      - backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./datasets:/app/datasets
+
+  frontend:
+    build: ./frontend
+    container_name: surveillance-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: http://localhost:5000/api
+      VITE_CV_SERVICE_URL: http://localhost:8000
+      VITE_CV_STREAM_URL: http://localhost:8000/video_feed
+      VITE_HEATMAP_URL: http://localhost:8000/heatmap
+      VITE_FRAME_WIDTH: 1280
+      VITE_FRAME_HEIGHT: 720
+    depends_on:
+      - backend
+      - cv_service
+    ports:
+      - "5173:5173"
+
+volumes:
+  mongo-data:
